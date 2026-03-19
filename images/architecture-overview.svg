@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 520" font-family="system-ui, -apple-system, sans-serif">
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="7" refX="10" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#666"/>
+    </marker>
+    <marker id="arrow-orange" markerWidth="10" markerHeight="7" refX="10" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#e67e22"/>
+    </marker>
+  </defs>
+
+  <!-- Background -->
+  <rect width="800" height="520" rx="12" fill="#1a1a2e"/>
+
+  <!-- Title -->
+  <text x="400" y="40" text-anchor="middle" fill="#eee" font-size="18" font-weight="bold">n8n Ops Safety Kit — Architecture Overview</text>
+
+  <!-- Main flow boxes -->
+  <!-- Trigger -->
+  <rect x="300" y="70" width="200" height="50" rx="8" fill="#2d3436" stroke="#636e72" stroke-width="1.5"/>
+  <text x="400" y="100" text-anchor="middle" fill="#dfe6e9" font-size="14" font-weight="600">Webhook / Trigger</text>
+
+  <!-- Arrow -->
+  <line x1="400" y1="120" x2="400" y2="155" stroke="#666" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- Circuit Breaker -->
+  <rect x="270" y="160" width="260" height="60" rx="10" fill="#c0392b" fill-opacity="0.15" stroke="#e74c3c" stroke-width="2"/>
+  <text x="400" y="186" text-anchor="middle" fill="#e74c3c" font-size="15" font-weight="700">Circuit Breaker</text>
+  <text x="400" y="206" text-anchor="middle" fill="#e74c3c" font-size="11" opacity="0.8">Rate-limit + kill switch</text>
+
+  <!-- Arrow -->
+  <line x1="400" y1="220" x2="400" y2="255" stroke="#666" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- Core Logic -->
+  <rect x="300" y="260" width="200" height="50" rx="8" fill="#2d3436" stroke="#636e72" stroke-width="1.5"/>
+  <text x="400" y="290" text-anchor="middle" fill="#dfe6e9" font-size="14" font-weight="600">AI / Core Logic</text>
+
+  <!-- Arrow -->
+  <line x1="400" y1="310" x2="400" y2="345" stroke="#666" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- Human Review Gate -->
+  <rect x="270" y="350" width="260" height="60" rx="10" fill="#f39c12" fill-opacity="0.15" stroke="#f39c12" stroke-width="2"/>
+  <text x="400" y="376" text-anchor="middle" fill="#f39c12" font-size="15" font-weight="700">Human Review Gate</text>
+  <text x="400" y="396" text-anchor="middle" fill="#f39c12" font-size="11" opacity="0.8">Approval checkpoint before delivery</text>
+
+  <!-- Arrow -->
+  <line x1="400" y1="410" x2="400" y2="445" stroke="#666" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- Delivery -->
+  <rect x="300" y="450" width="200" height="50" rx="8" fill="#27ae60" fill-opacity="0.2" stroke="#27ae60" stroke-width="1.5"/>
+  <text x="400" y="480" text-anchor="middle" fill="#27ae60" font-size="14" font-weight="600">Delivery / Output</text>
+
+  <!-- Audit Logger (side) -->
+  <rect x="600" y="200" width="170" height="170" rx="10" fill="#2980b9" fill-opacity="0.12" stroke="#3498db" stroke-width="2"/>
+  <text x="685" y="270" text-anchor="middle" fill="#3498db" font-size="15" font-weight="700">Audit Logger</text>
+  <text x="685" y="292" text-anchor="middle" fill="#3498db" font-size="11" opacity="0.8">Structured trace</text>
+  <text x="685" y="308" text-anchor="middle" fill="#3498db" font-size="11" opacity="0.8">for every execution</text>
+
+  <!-- Arrows to Audit Logger -->
+  <line x1="530" y1="190" x2="595" y2="230" stroke="#3498db" stroke-width="1.5" stroke-dasharray="6,3" marker-end="url(#arrow)"/>
+  <line x1="500" y1="285" x2="595" y2="285" stroke="#3498db" stroke-width="1.5" stroke-dasharray="6,3" marker-end="url(#arrow)"/>
+  <line x1="530" y1="380" x2="595" y2="340" stroke="#3498db" stroke-width="1.5" stroke-dasharray="6,3" marker-end="url(#arrow)"/>
+
+  <!-- Circuit Breaker trip path -->
+  <rect x="40" y="160" width="170" height="50" rx="8" fill="#e74c3c" fill-opacity="0.1" stroke="#e74c3c" stroke-width="1" stroke-dasharray="4,3"/>
+  <text x="125" y="182" text-anchor="middle" fill="#e74c3c" font-size="12">Alert + Halt</text>
+  <text x="125" y="198" text-anchor="middle" fill="#e74c3c" font-size="10" opacity="0.7">if threshold exceeded</text>
+  <line x1="270" y1="185" x2="215" y2="185" stroke="#e74c3c" stroke-width="1.5" stroke-dasharray="6,3" marker-end="url(#arrow)"/>
+
+  <!-- Review Gate reject path -->
+  <rect x="40" y="355" width="170" height="50" rx="8" fill="#f39c12" fill-opacity="0.1" stroke="#f39c12" stroke-width="1" stroke-dasharray="4,3"/>
+  <text x="125" y="377" text-anchor="middle" fill="#f39c12" font-size="12">Reject / Revise</text>
+  <text x="125" y="393" text-anchor="middle" fill="#f39c12" font-size="10" opacity="0.7">if reviewer declines</text>
+  <line x1="270" y1="380" x2="215" y2="380" stroke="#f39c12" stroke-width="1.5" stroke-dasharray="6,3" marker-end="url(#arrow-orange)"/>
+
+  <!-- Legend -->
+  <text x="45" y="480" fill="#888" font-size="11">Safety patterns from github.com/array0224-cloud/n8n-ops-safety-kit</text>
+</svg>

@@ -22,6 +22,12 @@ If you've hit even one of these, these patterns are for you.
 
 ---
 
+## How they fit together
+
+![Architecture Overview](images/architecture-overview.svg)
+
+---
+
 ## 3 safety patterns
 
 ### 1. Circuit Breaker — Kill runaway loops before they kill your budget
