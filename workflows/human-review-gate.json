@@ -1,4 +1,5 @@
 {
+  "id": "rg001",
   "name": "Human Review Gate — AI Output Checkpoint",
   "nodes": [
     {
@@ -15,7 +16,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Prepare review payload\n// Expects input: { content, source, confidence, metadata }\nconst input = $input.first().json;\nconst reviewId = `review_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;\n\nconst AUTO_APPROVE_THRESHOLD = 0.95; // confidence above this = auto-approve\n\nconst confidence = input.confidence ?? 0;\nconst autoApprove = confidence >= AUTO_APPROVE_THRESHOLD;\n\nreturn [{\n  json: {\n    review_id: reviewId,\n    content: input.content || '(no content)',\n    source: input.source || 'unknown',\n    confidence: confidence,\n    auto_approve: autoApprove,\n    metadata: input.metadata || {},\n    submitted_at: new Date().toISOString(),\n    status: autoApprove ? 'auto_approved' : 'pending_review'\n  }\n}];"
+        "jsCode": "// Prepare review payload\n// Expects input: { content, source, confidence, metadata }\nconst raw = $input.first().json;\nconst input = raw.body || raw;\nconst reviewId = `review_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;\n\nconst AUTO_APPROVE_THRESHOLD = 0.95; // confidence above this = auto-approve\n\nconst confidence = input.confidence ?? 0;\nconst autoApprove = confidence >= AUTO_APPROVE_THRESHOLD;\n\nreturn [{\n  json: {\n    review_id: reviewId,\n    content: input.content || '(no content)',\n    source: input.source || 'unknown',\n    confidence: confidence,\n    auto_approve: autoApprove,\n    metadata: input.metadata || {},\n    submitted_at: new Date().toISOString(),\n    status: autoApprove ? 'auto_approved' : 'pending_review'\n  }\n}];"
       },
       "id": "rg-prepare",
       "name": "Prepare Review Payload",
@@ -85,7 +86,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Process reviewer decision\n// Expects input: { review_id, decision: 'approved' | 'rejected', reviewer, notes }\nconst input = $input.first().json;\n\nconst decision = (input.decision || '').toLowerCase();\nif (!['approved', 'rejected'].includes(decision)) {\n  throw new Error(`Invalid decision: ${input.decision}. Must be 'approved' or 'rejected'.`);\n}\n\nreturn [{\n  json: {\n    review_id: input.review_id || 'unknown',\n    decision: decision,\n    decided_by: input.reviewer || 'anonymous',\n    notes: input.notes || '',\n    decided_at: new Date().toISOString()\n  }\n}];"
+        "jsCode": "// Process reviewer decision\n// Expects input: { review_id, decision: 'approved' | 'rejected', reviewer, notes }\nconst raw = $input.first().json;\nconst input = raw.body || raw;\n\nconst decision = (input.decision || '').toLowerCase();\nif (!['approved', 'rejected'].includes(decision)) {\n  throw new Error(`Invalid decision: ${input.decision}. Must be 'approved' or 'rejected'.`);\n}\n\nreturn [{\n  json: {\n    review_id: input.review_id || 'unknown',\n    decision: decision,\n    decided_by: input.reviewer || 'anonymous',\n    notes: input.notes || '',\n    decided_at: new Date().toISOString()\n  }\n}];"
       },
       "id": "rg-process-decision",
       "name": "Process Decision",

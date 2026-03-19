@@ -1,4 +1,5 @@
 {
+  "id": "al001",
   "name": "Audit Logger — Execution Trace",
   "nodes": [
     {
@@ -15,7 +16,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Build structured audit log entry\n// Expects input: { workflow_name, trigger_type, input_data, output_data, status, error }\nconst crypto = require('crypto');\nconst input = $input.first().json;\n\nconst inputStr = JSON.stringify(input.input_data || {});\nconst outputStr = JSON.stringify(input.output_data || {});\n\nconst entry = {\n  log_id: `log_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,\n  timestamp: new Date().toISOString(),\n  workflow_name: input.workflow_name || 'unknown',\n  trigger_type: input.trigger_type || 'manual',\n  status: input.status || 'unknown',\n  input_hash: crypto.createHash('sha256').update(inputStr).digest('hex').substring(0, 16),\n  input_size_bytes: Buffer.byteLength(inputStr, 'utf8'),\n  output_summary: typeof input.output_data === 'string'\n    ? input.output_data.substring(0, 500)\n    : outputStr.substring(0, 500),\n  output_size_bytes: Buffer.byteLength(outputStr, 'utf8'),\n  error: input.error || null,\n  duration_ms: input.duration_ms || null,\n  metadata: input.metadata || {}\n};\n\nreturn [{ json: entry }];"
+        "jsCode": "// Build structured audit log entry\n// Expects input: { workflow_name, trigger_type, input_data, output_data, status, error }\nconst crypto = require('crypto');\nconst raw = $input.first().json;\nconst input = raw.body || raw;\n\nconst inputStr = JSON.stringify(input.input_data || {});\nconst outputStr = JSON.stringify(input.output_data || {});\n\nconst entry = {\n  log_id: `log_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,\n  timestamp: new Date().toISOString(),\n  workflow_name: input.workflow_name || 'unknown',\n  trigger_type: input.trigger_type || 'manual',\n  status: input.status || 'unknown',\n  input_hash: crypto.createHash('sha256').update(inputStr).digest('hex').substring(0, 16),\n  input_size_bytes: Buffer.byteLength(inputStr, 'utf8'),\n  output_summary: typeof input.output_data === 'string'\n    ? input.output_data.substring(0, 500)\n    : outputStr.substring(0, 500),\n  output_size_bytes: Buffer.byteLength(outputStr, 'utf8'),\n  error: input.error || null,\n  duration_ms: input.duration_ms || null,\n  metadata: input.metadata || {}\n};\n\nreturn [{ json: entry }];"
       },
       "id": "al-build",
       "name": "Build Log Entry",

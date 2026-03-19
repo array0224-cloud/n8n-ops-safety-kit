@@ -1,4 +1,5 @@
 {
+  "id": "cb001",
   "name": "Circuit Breaker — Loop Guard",
   "nodes": [
     {
@@ -15,7 +16,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Circuit Breaker: count executions within a time window\n// Customize these values for your use case\nconst MAX_EXECUTIONS = 10;       // max allowed within window\nconst WINDOW_SECONDS = 60;       // time window in seconds\n\nconst now = Date.now();\nconst stateKey = 'circuit_breaker_state';\n\n// Get or initialize state from static data\nconst state = $getWorkflowStaticData('global');\nif (!state[stateKey]) {\n  state[stateKey] = { timestamps: [] };\n}\n\n// Remove timestamps outside the window\nconst cutoff = now - (WINDOW_SECONDS * 1000);\nstate[stateKey].timestamps = state[stateKey].timestamps.filter(t => t > cutoff);\n\n// Add current execution\nstate[stateKey].timestamps.push(now);\nconst count = state[stateKey].timestamps.length;\n\nreturn [{\n  json: {\n    execution_count: count,\n    max_allowed: MAX_EXECUTIONS,\n    window_seconds: WINDOW_SECONDS,\n    tripped: count > MAX_EXECUTIONS,\n    checked_at: new Date(now).toISOString()\n  }\n}];"
+        "jsCode": "// Circuit Breaker: count executions within a time window\n// Customize these values for your use case\nconst MAX_EXECUTIONS = 10;       // max allowed within window\nconst WINDOW_SECONDS = 60;       // time window in seconds\n\nconst raw = $input.first().json;\nconst input = raw.body || raw;\n\nconst now = Date.now();\nconst stateKey = 'circuit_breaker_state';\n\n// Get or initialize state from static data\nconst state = $getWorkflowStaticData('global');\nif (!state[stateKey]) {\n  state[stateKey] = { timestamps: [] };\n}\n\n// Remove timestamps outside the window\nconst cutoff = now - (WINDOW_SECONDS * 1000);\nstate[stateKey].timestamps = state[stateKey].timestamps.filter(t => t > cutoff);\n\n// Add current execution\nstate[stateKey].timestamps.push(now);\nconst count = state[stateKey].timestamps.length;\n\nreturn [{\n  json: {\n    execution_count: count,\n    max_allowed: MAX_EXECUTIONS,\n    window_seconds: WINDOW_SECONDS,\n    tripped: count > MAX_EXECUTIONS,\n    checked_at: new Date(now).toISOString()\n  }\n}];"
       },
       "id": "cb-counter",
       "name": "Count Executions",
