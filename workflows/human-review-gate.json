@@ -1,0 +1,233 @@
+{
+  "name": "Human Review Gate — AI Output Checkpoint",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "review-gate-submit",
+        "responseMode": "responseNode"
+      },
+      "id": "rg-trigger",
+      "name": "Webhook — Submit for Review",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [200, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Prepare review payload\n// Expects input: { content, source, confidence, metadata }\nconst input = $input.first().json;\nconst reviewId = `review_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;\n\nconst AUTO_APPROVE_THRESHOLD = 0.95; // confidence above this = auto-approve\n\nconst confidence = input.confidence ?? 0;\nconst autoApprove = confidence >= AUTO_APPROVE_THRESHOLD;\n\nreturn [{\n  json: {\n    review_id: reviewId,\n    content: input.content || '(no content)',\n    source: input.source || 'unknown',\n    confidence: confidence,\n    auto_approve: autoApprove,\n    metadata: input.metadata || {},\n    submitted_at: new Date().toISOString(),\n    status: autoApprove ? 'auto_approved' : 'pending_review'\n  }\n}];"
+      },
+      "id": "rg-prepare",
+      "name": "Prepare Review Payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [420, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "auto-approve-check",
+              "leftValue": "={{ $json.auto_approve }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "rg-if-auto",
+      "name": "Auto-Approve?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [640, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Auto-approved path — log and pass through\nconst input = $input.first().json;\n\nreturn [{\n  json: {\n    ...input,\n    decision: 'approved',\n    decided_by: 'auto',\n    decided_at: new Date().toISOString()\n  }\n}];"
+      },
+      "id": "rg-auto-pass",
+      "name": "Auto-Approved",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [880, 200]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Manual review required — prepare notification for reviewer\n// CUSTOMIZE: Replace this node with your Slack/email/webhook notification\nconst input = $input.first().json;\n\nreturn [{\n  json: {\n    notification_type: 'review_required',\n    review_id: input.review_id,\n    content_preview: typeof input.content === 'string' \n      ? input.content.substring(0, 200) + (input.content.length > 200 ? '...' : '')\n      : JSON.stringify(input.content).substring(0, 200),\n    confidence: input.confidence,\n    source: input.source,\n    submitted_at: input.submitted_at,\n    message: `Review required for ${input.review_id}. Confidence: ${(input.confidence * 100).toFixed(1)}%. Source: ${input.source}.`,\n    action_url: 'REPLACE_WITH_YOUR_REVIEW_ENDPOINT'\n  }\n}];"
+      },
+      "id": "rg-notify",
+      "name": "Notify Reviewer",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [880, 400]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "review-gate-decision",
+        "responseMode": "responseNode"
+      },
+      "id": "rg-decision-hook",
+      "name": "Webhook — Receive Decision",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [200, 600]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Process reviewer decision\n// Expects input: { review_id, decision: 'approved' | 'rejected', reviewer, notes }\nconst input = $input.first().json;\n\nconst decision = (input.decision || '').toLowerCase();\nif (!['approved', 'rejected'].includes(decision)) {\n  throw new Error(`Invalid decision: ${input.decision}. Must be 'approved' or 'rejected'.`);\n}\n\nreturn [{\n  json: {\n    review_id: input.review_id || 'unknown',\n    decision: decision,\n    decided_by: input.reviewer || 'anonymous',\n    notes: input.notes || '',\n    decided_at: new Date().toISOString()\n  }\n}];"
+      },
+      "id": "rg-process-decision",
+      "name": "Process Decision",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [420, 600]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "approved-check",
+              "leftValue": "={{ $json.decision }}",
+              "rightValue": "approved",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "rg-if-approved",
+      "name": "Approved?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [640, 600]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Approved — proceed to delivery\nconst input = $input.first().json;\nreturn [{ json: { ...input, action: 'deliver' } }];"
+      },
+      "id": "rg-deliver",
+      "name": "Proceed to Delivery",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [880, 520]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Rejected — log and optionally route to revision\nconst input = $input.first().json;\nreturn [{ json: { ...input, action: 'revise_or_discard' } }];"
+      },
+      "id": "rg-reject",
+      "name": "Log Rejection",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [880, 700]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: 'submitted', review_id: $json.review_id, auto_approve: $json.auto_approve }) }}"
+      },
+      "id": "rg-respond-submit",
+      "name": "Respond — Submitted",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1100, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}"
+      },
+      "id": "rg-respond-decision",
+      "name": "Respond — Decision Recorded",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1100, 600]
+    }
+  ],
+  "connections": {
+    "Webhook — Submit for Review": {
+      "main": [
+        [{ "node": "Prepare Review Payload", "type": "main", "index": 0 }]
+      ]
+    },
+    "Prepare Review Payload": {
+      "main": [
+        [{ "node": "Auto-Approve?", "type": "main", "index": 0 }]
+      ]
+    },
+    "Auto-Approve?": {
+      "main": [
+        [{ "node": "Auto-Approved", "type": "main", "index": 0 }],
+        [{ "node": "Notify Reviewer", "type": "main", "index": 0 }]
+      ]
+    },
+    "Auto-Approved": {
+      "main": [
+        [{ "node": "Respond — Submitted", "type": "main", "index": 0 }]
+      ]
+    },
+    "Notify Reviewer": {
+      "main": [
+        [{ "node": "Respond — Submitted", "type": "main", "index": 0 }]
+      ]
+    },
+    "Webhook — Receive Decision": {
+      "main": [
+        [{ "node": "Process Decision", "type": "main", "index": 0 }]
+      ]
+    },
+    "Process Decision": {
+      "main": [
+        [{ "node": "Approved?", "type": "main", "index": 0 }]
+      ]
+    },
+    "Approved?": {
+      "main": [
+        [{ "node": "Proceed to Delivery", "type": "main", "index": 0 }],
+        [{ "node": "Log Rejection", "type": "main", "index": 0 }]
+      ]
+    },
+    "Proceed to Delivery": {
+      "main": [
+        [{ "node": "Respond — Decision Recorded", "type": "main", "index": 0 }]
+      ]
+    },
+    "Log Rejection": {
+      "main": [
+        [{ "node": "Respond — Decision Recorded", "type": "main", "index": 0 }]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateId": "n8n-ops-safety-kit/human-review-gate"
+  },
+  "tags": [
+    { "name": "safety" },
+    { "name": "production" },
+    { "name": "human-review" },
+    { "name": "ai-output" }
+  ]
+}

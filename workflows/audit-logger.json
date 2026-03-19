@@ -1,0 +1,169 @@
+{
+  "name": "Audit Logger — Execution Trace",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "audit-log",
+        "responseMode": "responseNode"
+      },
+      "id": "al-trigger",
+      "name": "Webhook — Log Entry",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [200, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Build structured audit log entry\n// Expects input: { workflow_name, trigger_type, input_data, output_data, status, error }\nconst crypto = require('crypto');\nconst input = $input.first().json;\n\nconst inputStr = JSON.stringify(input.input_data || {});\nconst outputStr = JSON.stringify(input.output_data || {});\n\nconst entry = {\n  log_id: `log_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,\n  timestamp: new Date().toISOString(),\n  workflow_name: input.workflow_name || 'unknown',\n  trigger_type: input.trigger_type || 'manual',\n  status: input.status || 'unknown',\n  input_hash: crypto.createHash('sha256').update(inputStr).digest('hex').substring(0, 16),\n  input_size_bytes: Buffer.byteLength(inputStr, 'utf8'),\n  output_summary: typeof input.output_data === 'string'\n    ? input.output_data.substring(0, 500)\n    : outputStr.substring(0, 500),\n  output_size_bytes: Buffer.byteLength(outputStr, 'utf8'),\n  error: input.error || null,\n  duration_ms: input.duration_ms || null,\n  metadata: input.metadata || {}\n};\n\nreturn [{ json: entry }];"
+      },
+      "id": "al-build",
+      "name": "Build Log Entry",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [420, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Append to in-memory log store (static data)\n// For production, replace this node with your preferred storage:\n//   - Google Sheets append\n//   - Airtable row insert\n//   - PostgreSQL / MySQL insert\n//   - S3 / GCS append\n//   - Webhook to external logging service\n\nconst entry = $input.first().json;\nconst store = $getWorkflowStaticData('global');\n\nif (!store.audit_log) {\n  store.audit_log = [];\n}\n\n// Append-only: never modify existing entries\nstore.audit_log.push(entry);\n\n// Keep last 1000 entries in memory (adjust for your needs)\nif (store.audit_log.length > 1000) {\n  store.audit_log = store.audit_log.slice(-1000);\n}\n\nreturn [{\n  json: {\n    stored: true,\n    log_id: entry.log_id,\n    total_entries: store.audit_log.length,\n    message: 'Audit log entry appended.'\n  }\n}];"
+      },
+      "id": "al-store",
+      "name": "Append to Log Store",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [640, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "error-check",
+              "leftValue": "={{ $('Build Log Entry').item.json.status }}",
+              "rightValue": "error",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "al-if-error",
+      "name": "Was Error?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [860, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Error detected — prepare alert\n// CUSTOMIZE: Connect this to your Slack/email/PagerDuty alert channel\nconst logEntry = $('Build Log Entry').item.json;\n\nreturn [{\n  json: {\n    alert_type: 'audit_error',\n    log_id: logEntry.log_id,\n    workflow_name: logEntry.workflow_name,\n    error: logEntry.error,\n    timestamp: logEntry.timestamp,\n    message: `Error in ${logEntry.workflow_name}: ${logEntry.error || 'unknown error'}`\n  }\n}];"
+      },
+      "id": "al-alert",
+      "name": "Prepare Error Alert",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1080, 200]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($('Append to Log Store').item.json) }}"
+      },
+      "id": "al-respond",
+      "name": "Respond — Logged",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1080, 400]
+    },
+    {
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "audit-log-query",
+        "responseMode": "responseNode"
+      },
+      "id": "al-query-trigger",
+      "name": "Webhook — Query Logs",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [200, 600]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Query audit log entries\n// Supports: ?last=N (default 20), ?workflow=name, ?status=error\nconst query = $input.first().json.query || {};\nconst store = $getWorkflowStaticData('global');\nconst logs = store.audit_log || [];\n\nlet results = [...logs];\n\n// Filter by workflow name\nif (query.workflow) {\n  results = results.filter(e => e.workflow_name.includes(query.workflow));\n}\n\n// Filter by status\nif (query.status) {\n  results = results.filter(e => e.status === query.status);\n}\n\n// Return last N entries (default 20)\nconst limit = parseInt(query.last) || 20;\nresults = results.slice(-limit);\n\nreturn [{\n  json: {\n    total_stored: logs.length,\n    returned: results.length,\n    entries: results\n  }\n}];"
+      },
+      "id": "al-query",
+      "name": "Query Logs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [420, 600]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}"
+      },
+      "id": "al-respond-query",
+      "name": "Respond — Query Results",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [640, 600]
+    }
+  ],
+  "connections": {
+    "Webhook — Log Entry": {
+      "main": [
+        [{ "node": "Build Log Entry", "type": "main", "index": 0 }]
+      ]
+    },
+    "Build Log Entry": {
+      "main": [
+        [{ "node": "Append to Log Store", "type": "main", "index": 0 }]
+      ]
+    },
+    "Append to Log Store": {
+      "main": [
+        [{ "node": "Was Error?", "type": "main", "index": 0 }]
+      ]
+    },
+    "Was Error?": {
+      "main": [
+        [{ "node": "Prepare Error Alert", "type": "main", "index": 0 }],
+        [{ "node": "Respond — Logged", "type": "main", "index": 0 }]
+      ]
+    },
+    "Prepare Error Alert": {
+      "main": [
+        [{ "node": "Respond — Logged", "type": "main", "index": 0 }]
+      ]
+    },
+    "Webhook — Query Logs": {
+      "main": [
+        [{ "node": "Query Logs", "type": "main", "index": 0 }]
+      ]
+    },
+    "Query Logs": {
+      "main": [
+        [{ "node": "Respond — Query Results", "type": "main", "index": 0 }]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateId": "n8n-ops-safety-kit/audit-logger"
+  },
+  "tags": [
+    { "name": "safety" },
+    { "name": "production" },
+    { "name": "audit" },
+    { "name": "logging" }
+  ]
+}

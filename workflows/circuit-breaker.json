@@ -1,0 +1,136 @@
+{
+  "name": "Circuit Breaker — Loop Guard",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "circuit-breaker-trigger",
+        "responseMode": "responseNode"
+      },
+      "id": "cb-trigger",
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [200, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Circuit Breaker: count executions within a time window\n// Customize these values for your use case\nconst MAX_EXECUTIONS = 10;       // max allowed within window\nconst WINDOW_SECONDS = 60;       // time window in seconds\n\nconst now = Date.now();\nconst stateKey = 'circuit_breaker_state';\n\n// Get or initialize state from static data\nconst state = $getWorkflowStaticData('global');\nif (!state[stateKey]) {\n  state[stateKey] = { timestamps: [] };\n}\n\n// Remove timestamps outside the window\nconst cutoff = now - (WINDOW_SECONDS * 1000);\nstate[stateKey].timestamps = state[stateKey].timestamps.filter(t => t > cutoff);\n\n// Add current execution\nstate[stateKey].timestamps.push(now);\nconst count = state[stateKey].timestamps.length;\n\nreturn [{\n  json: {\n    execution_count: count,\n    max_allowed: MAX_EXECUTIONS,\n    window_seconds: WINDOW_SECONDS,\n    tripped: count > MAX_EXECUTIONS,\n    checked_at: new Date(now).toISOString()\n  }\n}];"
+      },
+      "id": "cb-counter",
+      "name": "Count Executions",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [420, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "tripped-check",
+              "leftValue": "={{ $json.tripped }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "cb-if",
+      "name": "Tripped?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [640, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Circuit breaker TRIPPED — halt execution and prepare alert payload\nconst input = $input.first().json;\n\nreturn [{\n  json: {\n    alert: 'CIRCUIT BREAKER TRIPPED',\n    message: `Execution count (${input.execution_count}) exceeded limit (${input.max_allowed}) within ${input.window_seconds}s window.`,\n    execution_count: input.execution_count,\n    max_allowed: input.max_allowed,\n    tripped_at: input.checked_at,\n    action: 'Workflow halted. Investigate the trigger source.'\n  }\n}];"
+      },
+      "id": "cb-alert",
+      "name": "Prepare Alert",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [880, 200]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}"
+      },
+      "id": "cb-respond-halt",
+      "name": "Respond — Halted",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1100, 200]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Circuit breaker OK — pass through to downstream workflow\nconst input = $input.first().json;\n\nreturn [{\n  json: {\n    status: 'ok',\n    execution_count: input.execution_count,\n    max_allowed: input.max_allowed,\n    checked_at: input.checked_at,\n    message: 'Under threshold. Proceeding.'\n  }\n}];"
+      },
+      "id": "cb-pass",
+      "name": "Continue — Safe",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [880, 400]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}"
+      },
+      "id": "cb-respond-ok",
+      "name": "Respond — OK",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1100, 400]
+    }
+  ],
+  "connections": {
+    "Webhook Trigger": {
+      "main": [
+        [{ "node": "Count Executions", "type": "main", "index": 0 }]
+      ]
+    },
+    "Count Executions": {
+      "main": [
+        [{ "node": "Tripped?", "type": "main", "index": 0 }]
+      ]
+    },
+    "Tripped?": {
+      "main": [
+        [{ "node": "Prepare Alert", "type": "main", "index": 0 }],
+        [{ "node": "Continue — Safe", "type": "main", "index": 0 }]
+      ]
+    },
+    "Prepare Alert": {
+      "main": [
+        [{ "node": "Respond — Halted", "type": "main", "index": 0 }]
+      ]
+    },
+    "Continue — Safe": {
+      "main": [
+        [{ "node": "Respond — OK", "type": "main", "index": 0 }]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateId": "n8n-ops-safety-kit/circuit-breaker"
+  },
+  "tags": [
+    { "name": "safety" },
+    { "name": "production" },
+    { "name": "loop-guard" }
+  ]
+}
